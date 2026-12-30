@@ -1,8 +1,8 @@
 # Laptop Analytics Pipeline
 
-Đồ án xây dựng pipeline phân tích dữ liệu laptop: nạp dữ liệu thô, chuẩn hóa
-và kết hợp thông tin cấu hình/benchmark, sau đó tạo các view phục vụ truy vấn
-phân tích.
+Đồ án xây dựng pipeline phân tích dữ liệu laptop: nạp dữ liệu thô, chuẩn hóa,
+kết hợp thông tin cấu hình/benchmark và xây dựng Star Schema trên SQL Server
+bằng dbt.
 
 ## Trạng thái nguồn dữ liệu
 
@@ -37,6 +37,8 @@ SQL Server: dbo.raw_*
 dbt staging views
           ↓
 dbt intermediate views
+          ↓
+dbt marts: dimension tables + fact tables
 ```
 
 Airflow chạy trong Docker và điều phối hai bước:
@@ -45,8 +47,55 @@ Airflow chạy trong Docker và điều phối hai bước:
 2. Chạy `dbt build` để tạo/cập nhật model và chạy kiểm tra chất lượng dữ liệu.
 
 Các model staging chuẩn hóa tên, kiểu dữ liệu và timestamp. Tầng intermediate
-hiện có `int_laptop_specifications` (kết hợp laptop, brand, CPU, GPU) và
-`int_laptop_benchmarks_summary` (tổng hợp pin và điểm benchmark).
+gồm:
+
+- `int_laptop_specifications`: kết hợp laptop, brand, CPU và GPU.
+- `int_laptop_benchmarks_summary`: tổng hợp pin và điểm benchmark theo laptop.
+- `int_user_events_parsed`: parse `event_data` và `device` JSON bằng
+  `JSON_VALUE`, đồng thời chuẩn hóa các thuộc tính dùng bởi fact.
+
+Các model ở tầng marts đều được materialize dạng table.
+
+### Ánh xạ dữ liệu sự kiện
+
+| `event_name` | Fact | Trường JSON chính |
+| --- | --- | --- |
+| `pageview` | `fact_user_product_tracking` | `device_id`, `page_name`, `url`, `referrer` |
+| `search_for_device` | `fact_finding` | `keyword` |
+| `select_device_for_comparison` | `fact_compare` | `device_id` |
+| `comparison_chart_sort_selection` | `fact_compare` | `device_ids`, `sort_by`, `sort_direction` |
+| `load_more_device_home` | `dim_page`/dữ liệu phân trang | `page` |
+
+Mẫu dữ liệu còn chứa các thuộc tính thiết bị trong cột `device`:
+`os_name`, `device_brand`, `manufacturer`, `model_name`, `device_name`.
+Các thuộc tính này được lưu trong staging/intermediate để làm nguồn thiết kế
+dimension thiết bị.
+
+### Star Schema
+
+Fact tables:
+
+- `fact_user_product_tracking`: một dòng cho mỗi lượt xem sản phẩm
+  (`pageview`), liên kết `dim_device`, `dim_brand`, `dim_page`, `dim_date`
+  và `dim_time`.
+- `fact_finding`: một dòng cho mỗi lần tìm kiếm (`search_for_device`),
+  liên kết `dim_date` và `dim_time`.
+- `fact_compare`: một dòng cho mỗi hành động chọn/sắp xếp so sánh,
+  liên kết `dim_device`, `dim_compare`, `dim_date` và `dim_time`.
+
+Dimension tables:
+
+- `dim_brand`
+- `dim_laptop`
+- `dim_device`
+- `dim_page`
+- `dim_compare`
+- `dim_date`
+- `dim_time`
+
+Các fact và dimension có khóa thay thế/surrogate key. Các khóa nghiệp vụ
+được giữ lại qua `business_key`, `compare_id`, `laptop_id`, `device_id`,
+`brand_id` và các khóa dimension thời gian/trang.
 
 ## Yêu cầu
 
@@ -71,11 +120,13 @@ docker compose up --build -d
 docker compose ps
 ```
 
-Mở [http://localhost:8082](http://localhost:8082). Airflow Standalone tạo
-tài khoản quản trị ở lần khởi động đầu; xem thông tin đăng nhập trong log:
+Mở [http://127.0.0.1:8082](http://127.0.0.1:8082).
+
+Airflow Standalone tạo tài khoản quản trị khi container khởi động lần đầu.
+Tài khoản và mật khẩu có thể xem trong log:
 
 ```powershell
-docker compose logs airflow
+docker compose logs airflow | Select-String "Login with username"
 ```
 
 Trong giao diện:
@@ -85,6 +136,12 @@ Trong giao diện:
 3. Chọn **Trigger DAG** để chạy thủ công.
 4. Theo dõi trạng thái các task `load_raw_sqlserver` và `dbt_build`.
 
+Nếu quên tài khoản/mật khẩu, không cần sửa file cấu hình: dừng và tạo lại
+container Airflow hoặc xem lại dòng `Login with username` trong log.
+
+Không commit hoặc chia sẻ mật khẩu Airflow. Mật khẩu SQL Server cũng chỉ nên
+được cấu hình trong `.env`.
+
 DAG không có lịch tự chạy. Task nạp dữ liệu dùng `if_exists="replace"`, nghĩa là
 các bảng `raw_*` sẽ bị thay thế bằng nội dung từ Parquet mỗi lần trigger. Hãy
 đảm bảo snapshot trong `data/` là dữ liệu muốn dùng trước khi chạy.
@@ -92,10 +149,56 @@ các bảng `raw_*` sẽ bị thay thế bằng nội dung từ Parquet mỗi l�
 Nếu chỉ muốn chạy lại dbt trên các bảng raw đang có mà không nạp lại Parquet:
 
 ```powershell
-docker compose exec airflow /home/airflow/project-venv/bin/dbt build `
-  --project-dir /opt/airflow/project/dbt_project `
-  --profiles-dir /opt/airflow/project/dbt_project
+docker compose exec airflow bash -lc "cd /opt/airflow/project && /home/airflow/project-venv/bin/dbt build --project-dir dbt_project --profiles-dir dbt_project"
 ```
+
+Chạy nạp Parquet thủ công mà không chạy dbt:
+
+```powershell
+docker compose exec airflow bash -lc "cd /opt/airflow/project && /home/airflow/project-venv/bin/python scripts/load_to_sqlserver.py"
+```
+
+## Kiểm tra kết quả
+
+Sau khi DAG hoàn thành thành công, kiểm tra số dòng trên SQL Server:
+
+```sql
+SELECT 'raw_user_event_tracking' AS table_name,
+       COUNT(*) AS row_count
+FROM dbo.raw_user_event_tracking
+UNION ALL
+SELECT 'fact_user_product_tracking', COUNT(*)
+FROM dbo.fact_user_product_tracking
+UNION ALL
+SELECT 'fact_finding', COUNT(*)
+FROM dbo.fact_finding
+UNION ALL
+SELECT 'fact_compare', COUNT(*)
+FROM dbo.fact_compare;
+```
+
+Tập dữ liệu mẫu hiện tại có:
+
+| Bảng | Số dòng mong đợi |
+| --- | ---: |
+| `fact_user_product_tracking` | 19.936 |
+| `fact_finding` | 12.792 |
+| `fact_compare` | 4.839 |
+| `dim_brand` | 21 |
+| `dim_device` | 165 |
+| `dim_laptop` | 165 |
+| `dim_page` | 5 |
+| `dim_compare` | 4.839 |
+| `dim_time` | 1.285 |
+
+Đã xác nhận kết quả build trên SQL Server:
+
+- 19 model được build.
+- 41 data test được khai báo.
+- Tổng hành động dbt: 60.
+- Passed: 60/60.
+- Warning: 0.
+- Error: 0.
 
 ## Dừng dịch vụ
 

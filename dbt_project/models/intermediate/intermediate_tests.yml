@@ -1,0 +1,7 @@
+version: 2
+
+models:
+  - name: int_user_events_parsed
+    columns:
+      - name: event_id
+        tests: [unique, not_null]

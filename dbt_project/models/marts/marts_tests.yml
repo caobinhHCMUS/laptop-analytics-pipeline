@@ -1,0 +1,106 @@
+version: 2
+
+models:
+  - name: dim_brand
+    columns:
+      - name: brand_id
+        tests: [unique, not_null]
+
+  - name: dim_laptop
+    columns:
+      - name: laptop_id
+        tests: [unique, not_null]
+
+  - name: dim_device
+    columns:
+      - name: device_id
+        tests: [unique, not_null]
+
+  - name: dim_page
+    columns:
+      - name: page_id
+        tests: [unique, not_null]
+
+  - name: dim_date
+    columns:
+      - name: date_id
+        tests: [unique, not_null]
+
+  - name: dim_time
+    columns:
+      - name: time_id
+        tests: [unique, not_null]
+
+  - name: dim_compare
+    columns:
+      - name: compare_id
+        tests: [unique, not_null]
+
+  - name: fact_user_product_tracking
+    columns:
+      - name: surrogate_key
+        tests: [unique, not_null]
+      - name: business_key
+        tests: [unique, not_null]
+      - name: device_id
+        tests:
+          - relationships:
+              arguments:
+                to: ref('dim_device')
+                field: device_id
+      - name: brand_id
+        tests:
+          - relationships:
+              arguments:
+                to: ref('dim_brand')
+                field: brand_id
+      - name: page_id
+        tests:
+          - relationships:
+              arguments:
+                to: ref('dim_page')
+                field: page_id
+
+  - name: fact_finding
+    columns:
+      - name: surrogate_key
+        tests: [unique, not_null]
+      - name: business_key
+        tests: [unique, not_null]
+      - name: device_id
+        tests:
+          - relationships:
+              arguments:
+                to: ref('dim_device')
+                field: device_id
+      - name: date_id
+        tests:
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_id
+      - name: time_id
+        tests:
+          - relationships:
+              arguments:
+                to: ref('dim_time')
+                field: time_id
+
+  - name: fact_compare
+    columns:
+      - name: surrogate_key
+        tests: [unique, not_null]
+      - name: compare_id
+        tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_compare')
+                field: compare_id
+      - name: device_id
+        tests:
+          - relationships:
+              arguments:
+                to: ref('dim_device')
+                field: device_id
