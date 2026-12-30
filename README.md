@@ -60,7 +60,7 @@ Các model ở tầng marts đều được materialize dạng table.
 
 | `event_name` | Fact | Trường JSON chính |
 | --- | --- | --- |
-| `pageview` | `fact_user_product_tracking` | `device_id`, `page_name`, `url`, `referrer` |
+| `pageview` có `device_id` | `fact_user_product_tracking` | `device_id`, `page_name`, `url`, `referrer` |
 | `search_for_device` | `fact_finding` | `keyword` |
 | `select_device_for_comparison` | `fact_compare` | `device_id` |
 | `comparison_chart_sort_selection` | `fact_compare` | `device_ids`, `sort_by`, `sort_direction` |
@@ -181,15 +181,19 @@ Tập dữ liệu mẫu hiện tại có:
 
 | Bảng | Số dòng mong đợi |
 | --- | ---: |
-| `fact_user_product_tracking` | 19.936 |
+| `fact_user_product_tracking` | 7.381 |
 | `fact_finding` | 12.792 |
 | `fact_compare` | 4.839 |
 | `dim_brand` | 21 |
 | `dim_device` | 165 |
-| `dim_laptop` | 165 |
+| `dim_laptop` | 164 |
 | `dim_page` | 5 |
 | `dim_compare` | 4.839 |
 | `dim_time` | 1.285 |
+
+Các dòng `pageview` không có `device_id` hoặc không khớp laptop trong
+`dim_laptop` bị loại khỏi `fact_user_product_tracking`; các dòng đó không thể
+phân tích theo sản phẩm nên không được gán mã `-1`.
 
 Đã xác nhận kết quả build trên SQL Server:
 

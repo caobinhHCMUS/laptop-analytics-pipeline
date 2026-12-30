@@ -2,16 +2,17 @@ with events as (
     select *
     from {{ ref('int_user_events_parsed') }}
     where event_name = 'pageview'
+      and try_convert(bigint, device_id) is not null
 ),
 with_laptop as (
     select
         e.event_id,
-        coalesce(e.device_id, -1) as device_id,
-        coalesce(l.brand_id, -1) as brand_id,
+        e.device_id,
+        l.brand_id,
         e.page_name,
         e.event_local_at
     from events e
-    left join {{ ref('dim_laptop') }} l
+    inner join {{ ref('dim_laptop') }} l
         on l.laptop_id = e.device_id
 ),
 with_keys as (

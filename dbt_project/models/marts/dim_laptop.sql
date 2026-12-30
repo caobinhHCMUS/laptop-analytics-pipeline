@@ -18,13 +18,3 @@ select
     laptop_weight,
     thumbnail_image_url
 from {{ ref('int_laptop_specifications') }}
-
-union all
-select
-    cast(-1 as bigint), cast(-1 as bigint), cast('Unknown' as nvarchar(255)),
-    cast(-1 as bigint), cast('Unknown' as nvarchar(255)),
-    cast('Unknown' as nvarchar(255)), cast('Unknown' as nvarchar(255)),
-    cast(null as int), cast(null as bit), cast(null as bit), cast(null as bit),
-    cast(null as float), cast(null as float), cast(null as int),
-    cast(null as int), cast(null as float), cast(null as float),
-    cast(null as nvarchar(1000))
